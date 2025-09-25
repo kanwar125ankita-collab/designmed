@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DesignMed</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .app-container {
+            max-width: 900px;
+        }
+        .module-button {
+            transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+            transform-style: preserve-3d;
+        }
+        .module-button:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+        }
+        .qbank-card, .notes-card, .targets-card, .streaks-card {
+            background-color: white;
+            border-radius: 1.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 10px 15px -3px rgba(0, 0, 0, 0.05);
+        }
+        .hover-popup {
+            transition: transform 0.3s ease-in-out, box-shadow 0.3s ease-in-out;
+            transform: translateY(10px) rotateX(5deg);
+            transform-origin: bottom center;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+        .hover-trigger:hover .hover-popup {
+            transform: translateY(0) rotateX(0);
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+        }
+        .white-popup {
+            background-color: #ffffff;
+            color: #333333;
+            border: 1px solid #e5e7eb;
+            transform: translateY(-10px) rotateX(5deg);
+        }
+        .white-popup-title {
+            color: #1f2937;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen py-8 px-4">
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // Set Firebase debug log level
+        setLogLevel('debug');
+
+        // Global variables for Firebase configuration
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        
+        let db;
+        let auth;
+        let userId = null;
+
+        if (firebaseConfig) {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+
+            onAuthStateChanged(auth, async (user) => {
+                if (user) {
+                    userId = user.uid;
+                    document.getElementById('user-id-display').textContent = `User ID: ${userId}`;
+                    initializeNotesModule();
+                } else {
+                    userId = null;
+                }
+            });
+
+            // Sign in with custom token or anonymously
+            if (initialAuthToken) {
+                signInWithCustomToken(auth, initialAuthToken).catch((error) => {
+                    console.error("Custom token sign-in failed:", error);
+                    signInAnonymously(auth);
+                });
+            } else {
+                signInAnonymously(auth);
+            }
+        }
+
+        // --- Notes Module Logic ---
+        window.saveNotes = async () => {
+            const notesTextarea = document.getElementById('notes-textarea');
+            if (db && userId) {
+                const notesRef = doc(db, `artifacts/${appId}/users/${userId}/notes`, 'userNotes');
+                try {
+                    await setDoc(notesRef, { content: notesTextarea.value });
+                    console.log("Notes saved successfully!");
+                } catch (e) {
+                    console.error("Error saving notes: ", e);
+                }
+            } else {
+                console.error("Firestore is not initialized or user is not authenticated.");
+            }
+        };
+
+        function initializeNotesModule() {
+            if (db && userId) {
+                const notesRef = doc(db, `artifacts/${appId}/users/${userId}/notes`, 'userNotes');
+                onSnapshot(notesRef, (docSnap) => {
+                    if (docSnap.exists()) {
+                        document.getElementById('notes-textarea').value = docSnap.data().content;
+                    }
+                }, (error) => {
+                    console.error("Error listening to notes: ", error);
+                });
+            }
+        }
+    </script>
+
+    <!-- Main App Container -->
+    <div id="app" class="app-container w-full bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col">
+
+        <!-- Header -->
+        <header class="bg-gradient-to-br from-indigo-700 to-indigo-900 text-white p-8 rounded-t-3xl text-center relative shadow-lg">
+            <h1 class="text-5xl font-extrabold tracking-tight">DesignMed</h1>
+            <p class="mt-2 text-xl font-medium opacity-90">Your Medical Learning Platform</p>
+            <div id="user-id-display" class="absolute top-4 right-4 text-xs bg-white bg-opacity-10 py-1 px-3 rounded-full opacity-75"></div>
+        </header>
+
+        <!-- Main Content Area (Modules) -->
+        <main class="p-8">
+            <!-- Main Menu -->
+            <div id="main-menu" class="space-y-6">
+                <p class="text-gray-600 text-center font-semibold text-lg">Select a module to begin.</p>
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-6">
+                    <button class="module-button flex flex-col items-center p-6 bg-blue-500 text-white rounded-xl shadow-md hover:shadow-xl hover:bg-blue-600" onclick="showModule('qbank')">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><line x1="10" y1="9" x2="8" y2="9"></line></svg>
+                        <span class="font-bold text-sm">QBank</span>
+                    </button>
+                    <button class="module-button flex flex-col items-center p-6 bg-green-500 text-white rounded-xl shadow-md hover:shadow-xl hover:bg-green-600" onclick="showModule('imagebank')">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                        <span class="font-bold text-sm">ImageBank</span>
+                    </button>
+                    <button class="module-button flex flex-col items-center p-6 bg-yellow-500 text-white rounded-xl shadow-md hover:shadow-xl hover:bg-yellow-600" onclick="showModule('notes')">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                        <span class="font-bold text-sm">Notes</span>
+                    </button>
+                    <button class="module-button flex flex-col items-center p-6 bg-red-500 text-white rounded-xl shadow-md hover:shadow-xl hover:bg-red-600" onclick="showModule('daily-targets')">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 9.5l3 3-3 3"></path><path d="M11.5 12.5l-3-3 3-3"></path><path d="M12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8c0 2.94-1.58 5.56-4 7"></path></svg>
+                        <span class="font-bold text-sm">Targets</span>
+                    </button>
+                    <button class="module-button flex flex-col items-center p-6 bg-purple-500 text-white rounded-xl shadow-md hover:shadow-xl hover:bg-purple-600" onclick="showModule('streaks')">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 1 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 1-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                        <span class="font-bold text-sm">Streaks</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- QBank Module -->
+            <div id="qbank" class="hidden">
+                <div class="flex items-center space-x-4 mb-6">
+                    <button onclick="showModule('main-menu')" class="text-indigo-600 hover:text-indigo-800 font-semibold flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>
+                        Back
+                    </button>
+                    <h2 class="text-2xl font-bold text-gray-800">QBank</h2>
+                </div>
+                <div id="qbank-menu" class="qbank-card p-6 space-y-4">
+                    <button class="w-full text-left p-4 rounded-lg bg-gray-100 hover:bg-gray-200 transition" onclick="loadQuestion('couldKnow')">
+                        <span class="font-semibold text-gray-800">1. Could-Know Questions (General QBank)</span>
+                    </button>
+                    <button class="w-full text-left p-4 rounded-lg bg-gray-100 hover:bg-gray-200 transition" onclick="loadQuestion('shouldKnow')">
+                        <span class="font-semibold text-gray-800">2. Should-Know Questions (BBQ)</span>
+                    </button>
+                    <button class="w-full text-left p-4 rounded-lg bg-gray-100 hover:bg-gray-200 transition" onclick="loadQuestion('mustKnow')">
+                        <span class="font-semibold text-gray-800">3. Must-Know Questions (PYQ)</span>
+                    </button>
+                </div>
+                <div id="question-view" class="hidden qbank-card p-6">
+                    <div class="flex items-center space-x-4 mb-6">
+                         <button onclick="backToQBankMenu()" class="text-indigo-600 hover:text-indigo-800 font-semibold flex items-center">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>
+                            Back to Menu
+                        </button>
+                        <h3 id="qbank-title" class="text-xl font-bold text-indigo-700 mb-4"></h3>
+                    </div>
+                    <p id="question-text" class="text-gray-800 text-lg mb-6"></p>
+                    <div id="options-container" class="space-y-3"></div>
+                    <div id="answer-section" class="mt-8 hidden">
+                        <h4 class="font-bold text-indigo-700 mb-2">Author Explanation</h4>
+                        <p id="answer-explanation" class="text-gray-600"></p>
+                        <div id="buzzwords-section" class="mt-4 hidden">
+                            <h5 class="font-bold text-gray-800">Buzzwords</h5>
+                            <p id="buzzwords-text" class="text-gray-600 italic"></p>
+                        </div>
+                        <div id="popup-trigger" class="relative mt-4 inline-block hover-trigger">
+                            <button class="bg-indigo-100 text-indigo-700 font-medium py-2 px-4 rounded-lg hover:bg-indigo-200 transition">Show MgSO₄ Key Points</button>
+                            <div class="hover-popup white-popup absolute bottom-full left-1/2 transform -translate-x-1/2 mb-4 p-6 border rounded-xl shadow-2xl z-50 w-64">
+                                <h5 class="white-popup-title text-lg font-bold mb-2">MgSO₄ Key Points</h5>
+                                <ul id="popup-list" class="space-y-1 text-sm"></ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ImageBank Module -->
+            <div id="imagebank" class="hidden">
+                <div class="flex items-center space-x-4 mb-6">
+                    <button onclick="showModule('main-menu')" class="text-indigo-600 hover:text-indigo-800 font-semibold flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>
+                        Back
+                    </button>
+                    <h2 class="text-2xl font-bold text-gray-800">ImageBank</h2>
+                </div>
+                <div class="qbank-card p-6 space-y-4">
+                    <p class="text-gray-600 font-semibold mb-4">Select a subject to view images:</p>
+                    <div class="grid grid-cols-2 gap-4">
+                        <button class="flex flex-col items-center p-6 bg-gray-100 rounded-lg text-gray-700 text-center hover:bg-gray-200 transition">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><line x1="10" y1="9" x2="8" y2="9"></line></svg>
+                            <span>Radiology</span>
+                        </button>
+                        <button class="flex flex-col items-center p-6 bg-gray-100 rounded-lg text-gray-700 text-center hover:bg-gray-200 transition">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><line x1="10" y1="9" x2="8" y2="9"></line></svg>
+                            <span>Pathology</span>
+                        </button>
+                        <button class="flex flex-col items-center p-6 bg-gray-100 rounded-lg text-gray-700 text-center hover:bg-gray-200 transition">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><line x1="10" y1="9" x2="8" y2="9"></line></svg>
+                            <span>Microbiology</span>
+                        </button>
+                        <button class="flex flex-col items-center p-6 bg-gray-100 rounded-lg text-gray-700 text-center hover:bg-gray-200 transition">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><line x1="10" y1="9" x2="8" y2="9"></line></svg>
+                            <span>Surgery</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Notes Module -->
+            <div id="notes" class="hidden">
+                <div class="flex items-center space-x-4 mb-6">
+                    <button onclick="showModule('main-menu')" class="text-indigo-600 hover:text-indigo-800 font-semibold flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>
+                        Back
+                    </button>
+                    <h2 class="text-2xl font-bold text-gray-800">Notes</h2>
+                </div>
+                <div class="notes-card p-6">
+                    <textarea id="notes-textarea" class="w-full h-80 p-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none text-sm text-gray-700" placeholder="Start writing your personal notes here..."></textarea>
+                    <button onclick="window.saveNotes()" class="mt-4 px-6 py-3 bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700 transition">
+                        Save Notes
+                    </button>
+                </div>
+            </div>
+
+            <!-- Daily Targets Module -->
+            <div id="daily-targets" class="hidden">
+                <div class="flex items-center space-x-4 mb-6">
+                    <button onclick="showModule('main-menu')" class="text-indigo-600 hover:text-indigo-800 font-semibold flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>
+                        Back
+                    </button>
+                    <h2 class="text-2xl font-bold text-gray-800">Daily Targets</h2>
+                </div>
+                <div class="targets-card p-6">
+                    <p class="text-gray-600 mb-4">Your daily goals and study plan.</p>
+                    <ul class="space-y-3 text-gray-700 text-lg font-medium">
+                        <li class="flex items-center space-x-2">
+                            <span class="text-green-500">✓</span><span>Review 10 QBank questions</span>
+                        </li>
+                        <li class="flex items-center space-x-2">
+                            <span class="text-yellow-500">○</span><span>Read 2 new topics from a medical journal</span>
+                        </li>
+                        <li class="flex items-center space-x-2">
+                            <span class="text-yellow-500">○</span><span>Complete a practice test</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Streaks Module -->
+            <div id="streaks" class="hidden">
+                <div class="flex items-center space-x-4 mb-6">
+                    <button onclick="showModule('main-menu')" class="text-indigo-600 hover:text-indigo-800 font-semibold flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>
+                        Back
+                    </button>
+                    <h2 class="text-2xl font-bold text-gray-800">Streaks</h2>
+                </div>
+                <div class="streaks-card p-6 text-center">
+                    <div class="mb-4">
+                        <p class="text-gray-600 font-semibold">Your current study streak:</p>
+                        <p class="text-6xl font-extrabold text-green-500">7<span class="text-4xl text-gray-400"> days</span></p>
+                    </div>
+                    <div class="text-sm text-gray-500">
+                        <p>Keep up the great work!</p>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        // Data for QBank
+        const qbankData = {
+            "couldKnow": {
+                "title": "Could-Know Questions (General QBank)",
+                "questions": [
+                    {
+                        "q": "What is the main mechanism by which magnesium sulfate prevents seizures in eclampsia?",
+                        "options": {
+                            "A": "Direct stimulation of GABA-A receptors",
+                            "B": "Blockade of NMDA receptor–mediated calcium influx",
+                            "C": "Enhancement of acetylcholine release",
+                            "D": "Stimulation of sodium channels"
+                        },
+                        "answer": "B",
+                        "explanation": "Magnesium sulfate is a potent central nervous system depressant and a vasodilator. Its primary mechanism of action in preventing seizures in eclampsia is the **blockade of NMDA receptor–mediated calcium influx**. By preventing calcium from entering neuronal cells, it reduces the excitability of neurons and decreases the release of acetylcholine from motor neurons, ultimately controlling the seizures. While it has multiple effects, this is considered the most critical pathway.",
+                        "popup_content": [
+                            "Key points about PIH:",
+                            "  - Definition: Pregnancy-induced hypertension",
+                            "  - Warning Signs: Severe headaches, blurred vision, abdominal pain",
+                            "  - Complications: Eclampsia, HELLP syndrome, stroke",
+                            "MgSO₄ Regimen:",
+                            "  - Loading Dose: 4 g IV slow + 10 g IM (5 g each buttock)",
+                            "  - Maintenance: 5 g IM q4h or 1-2 g/hr IV",
+                            "  - Monitor: Respiratory Rate, Reflexes, Urine Output",
+                            "  - Antidote: Calcium gluconate"
+                        ]
+                    }
+                ]
+            },
+            "shouldKnow": {
+                "title": "Should-Know Questions (BBQ)",
+                "questions": [
+                    {
+                        "q": "A 26-year-old primary gravidar at 34 weeks presents with BP 170/110, proteinuria 3+, and generalized seizures. Immediate management?",
+                        "options": {
+                            "A": "IV labetalol + stop seizures",
+                            "B": "Give magnesium sulfate to control seizures, then control BP",
+                            "C": "Diazepam and urgent delivery",
+                            "D": "Immediate induction without stabilization"
+                        },
+                        "answer": "B",
+                        "explanation": "This patient's presentation with a very high blood pressure, proteinuria, and seizures is a classic case of **eclampsia**. The immediate priority in managing eclampsia is to control the seizures to prevent harm to both the mother and the fetus. Magnesium sulfate is the first-line treatment for this purpose. Once the seizures are controlled, you can then proceed with managing the blood pressure with medications like labetalol or hydralazine, and finally, planning for delivery. Giving blood pressure medications first without controlling the seizures can be dangerous.",
+                        "buzzwords": "BP > 170/110, Proteinuria 3+, Generalized tonic-clonic seizures",
+                        "popup_content": [
+                            "Key points about PIH:",
+                            "  - Definition: Pregnancy-induced hypertension",
+                            "  - Warning Signs: Severe headaches, blurred vision, abdominal pain",
+                            "  - Complications: Eclampsia, HELLP syndrome, stroke",
+                            "MgSO₄ Regimen:",
+                            "  - Loading Dose: 4 g IV slow + 10 g IM (5 g each buttock)",
+                            "  - Maintenance: 5 g IM q4h or 1-2 g/hr IV",
+                            "  - Monitor: Respiratory Rate, Reflexes, Urine Output",
+                            "  - Antidote: Calcium gluconate"
+                        ]
+                    }
+                ]
+            },
+            "mustKnow": {
+                "title": "Must-Know Questions (PYQ)",
+                "questions": [
+                    {
+                        "q": "Prime gravida prescribed Richard Regime. What is the total loading dose of MgSO₄?",
+                        "options": {
+                            "A": "4 g",
+                            "B": "10 g",
+                            "C": "14 g",
+                            "D": "20 g"
+                        },
+                        "answer": "C",
+                        "explanation": "The Richard Regime is a specific protocol for administering magnesium sulfate. The total loading dose is the sum of the initial intravenous (IV) dose and the intramuscular (IM) dose. The standard loading dose is **4 g IV**, given slowly, and **10 g IM**, which is typically divided into two injections of 5 g each in the alternate buttocks. Therefore, the total loading dose is **14 g**. The maintenance dose is separate and continues after the loading dose is complete.",
+                        "popup_content": [
+                            "Key points about PIH:",
+                            "  - Definition: Pregnancy-induced hypertension",
+                            "  - Warning Signs: Severe headaches, blurred vision, abdominal pain",
+                            "  - Complications: Eclampsia, HELLP syndrome, stroke",
+                            "MgSO₄ Regimen:",
+                            "  - Loading Dose: 4 g IV slow + 10 g IM (5 g each buttock)",
+                            "  - Maintenance: 5 g IM q4h or 1-2 g/hr IV",
+                            "  - Monitor: Respiratory Rate, Reflexes, Urine Output",
+                            "  - Antidote: Calcium gluconate"
+                        ]
+                    }
+                ]
+            }
+        };
+
+        const modules = ['main-menu', 'qbank', 'imagebank', 'notes', 'daily-targets', 'streaks'];
+
+        function showModule(moduleId) {
+            modules.forEach(id => {
+                const element = document.getElementById(id);
+                if (element) {
+                    element.classList.add('hidden');
+                }
+            });
+            const selectedModule = document.getElementById(moduleId);
+            if (selectedModule) {
+                selectedModule.classList.remove('hidden');
+            }
+        }
+
+        function backToQBankMenu() {
+            document.getElementById('question-view').classList.add('hidden');
+            document.getElementById('qbank-menu').classList.remove('hidden');
+        }
+
+        function loadQuestion(category) {
+            const moduleData = qbankData[category];
+            if (!moduleData) return;
+            
+            // For this version, we will only load the first question from each category
+            const questionData = moduleData.questions[0];
+
+            document.getElementById('qbank-title').textContent = moduleData.title;
+            document.getElementById('question-text').textContent = questionData.q;
+            document.getElementById('qbank-menu').classList.add('hidden');
+            document.getElementById('question-view').classList.remove('hidden');
+            document.getElementById('answer-section').classList.add('hidden');
+
+            const buzzwordsSection = document.getElementById('buzzwords-section');
+            if (questionData.buzzwords) {
+                document.getElementById('buzzwords-text').textContent = questionData.buzzwords;
+                buzzwordsSection.classList.remove('hidden');
+            } else {
+                buzzwordsSection.classList.add('hidden');
+            }
+
+            const optionsContainer = document.getElementById('options-container');
+            optionsContainer.innerHTML = '';
+            
+            for (const option in questionData.options) {
+                const button = document.createElement('button');
+                button.textContent = `${option}. ${questionData.options[option]}`;
+                button.classList.add('w-full', 'text-left', 'p-4', 'rounded-lg', 'bg-gray-100', 'hover:bg-gray-200', 'transition', 'text-gray-800', 'font-medium', 'disabled:opacity-50', 'disabled:cursor-not-allowed');
+                button.onclick = () => checkAnswer(button, questionData.answer, questionData.explanation, questionData.popup_content);
+                optionsContainer.appendChild(button);
+            }
+        }
+
+        function checkAnswer(selectedButton, correctAnswer, explanation, popupContent) {
+            const options = document.getElementById('options-container').querySelectorAll('button');
+            options.forEach(button => {
+                button.disabled = true;
+                if (button.textContent.startsWith(correctAnswer)) {
+                    button.classList.add('bg-green-100', 'text-green-800');
+                    button.classList.remove('bg-gray-100', 'hover:bg-gray-200');
+                } else {
+                    button.classList.add('bg-red-100', 'text-red-800');
+                    button.classList.remove('bg-gray-100', 'hover:bg-gray-200');
+                }
+            });
+
+            document.getElementById('answer-explanation').textContent = explanation;
+            
+            const popupList = document.getElementById('popup-list');
+            popupList.innerHTML = '';
+            popupContent.forEach(item => {
+                const li = document.createElement('li');
+                li.innerHTML = item;
+                popupList.appendChild(li);
+            });
+
+            document.getElementById('answer-section').classList.remove('hidden');
+        }
+
+        // Initially show the main menu
+        document.addEventListener('DOMContentLoaded', () => {
+            showModule('main-menu');
+        });
+    </script>
+</body>
+</html>
